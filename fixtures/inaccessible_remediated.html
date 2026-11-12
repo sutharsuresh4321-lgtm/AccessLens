@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Remediated Inaccessible Test Page</title>
+</head>
+<body style="background-color: #ffffff;">
+  <h1>Accessibility Defect Fixture (Partially Remediated)</h1>
+  
+  <!-- Fixed Defect 1: Added image alt -->
+  <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20'></svg>" id="banner-img" alt="Company banner illustration">
+
+  <!-- Fixed Defect 2: Added aria-label to button -->
+  <button id="empty-btn" type="button" aria-label="Search items"><svg width="10" height="10"></svg></button>
+
+  <!-- Defect 3 remains: Low contrast text -->
+  <p id="low-contrast-text" style="color: #cccccc; background-color: #ffffff;">
+    Very light grey text that fails WCAG AA 4.5:1 ratio.
+  </p>
+
+  <!-- Defect 4 remains: Form input without label -->
+  <input type="text" id="unlabeled-input" name="user_query" />
+</body>
+</html>
