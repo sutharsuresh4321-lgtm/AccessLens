@@ -94,6 +94,37 @@ export const RemediationPanel = ({
           </div>
         )}
 
+        {/* Real-Life Scenario and Who is Affected (Taxonomy & Impact Engine) */}
+        {issue.taxonomy && (
+          <div className="bg-slate-950/70 p-3.5 rounded-lg border border-slate-800 space-y-2.5">
+            <div>
+              <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block">
+                Real-Life User Scenario
+              </span>
+              <p className="text-xs text-slate-300 mt-0.5 leading-relaxed italic">
+                "{issue.taxonomy.real_life_scenario}"
+              </p>
+            </div>
+            <div>
+              <span className="text-[10px] font-bold text-sky-400 uppercase tracking-wider block">
+                Why this matters ({issue.taxonomy.principle} — SC {issue.taxonomy.wcag_sc} Level {issue.taxonomy.level})
+              </span>
+              <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                {issue.taxonomy.why_it_matters}
+              </p>
+            </div>
+            {issue.taxonomy.user_groups && (
+              <div className="pt-1 flex flex-wrap gap-1">
+                {issue.taxonomy.user_groups.map((ug: string) => (
+                  <span key={ug} className="text-[10px] bg-slate-900 text-sky-300 px-2 py-0.5 rounded border border-slate-800">
+                    👤 {ug}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* AI Action Button / Status */}
         {!suggestion && !isLoading && (
           <div className="bg-gradient-to-r from-sky-950/40 via-indigo-950/40 to-slate-900 p-4 rounded-xl border border-sky-800/50">

@@ -6,6 +6,8 @@ from typing import Dict, Any, List, Optional
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
 from backend.config import settings
 from backend.database import get_db_connection, utc_now_iso
+from backend.hybrid_scanner import HYBRID_BROWSER_EVAL_SCRIPT
+from backend.readability import calculate_flesch_kincaid_grade
 
 AXE_SCRIPT_PATH = os.path.join(os.path.dirname(__file__), "static", "axe.min.js")
 
@@ -21,8 +23,8 @@ def compute_issue_fingerprint(rule_id: str, selector: str, impact: str) -> str:
 
 def run_scan_job(scan_id: str, submitted_url: str, viewport_width: int, viewport_height: int):
     """
-    Executes an isolated browser accessibility scan using sync_playwright and axe-core.
-    Runs reliably in thread workers under all event loops (including SelectorEventLoop and ProactorEventLoop).
+    Executes an isolated browser accessibility scan using sync_playwright, axe-core,
+    and hybrid semantic/simulation analysis.
     """
     with get_db_connection() as conn:
         conn.execute(
@@ -83,7 +85,7 @@ def run_scan_job(scan_id: str, submitted_url: str, viewport_width: int, viewport
             # Inject axe-core
             page.evaluate(axe_js)
 
-            # Run axe accessibility analysis
+            # Run deterministic axe accessibility analysis
             axe_results = page.evaluate("""
                 async () => {
                     return await axe.run({
@@ -96,7 +98,26 @@ def run_scan_job(scan_id: str, submitted_url: str, viewport_width: int, viewport
             """)
 
             engine_version = axe_results.get("testEngine", {}).get("version", "axe-core")
-            violations = axe_results.get("violations", [])
+            axe_violations = axe_results.get("violations", [])
+
+            # Run Hybrid semantic, simulation, and media evaluation in page context
+            hybrid_eval_raw = page.evaluate(HYBRID_BROWSER_EVAL_SCRIPT)
+            hybrid_findings = hybrid_eval_raw.get("findings", []) if isinstance(hybrid_eval_raw, dict) else []
+            body_text_sample = hybrid_eval_raw.get("bodyTextSample", "") if isinstance(hybrid_eval_raw, dict) else ""
+
+            # Run cognitive readability analysis
+            readability_res = calculate_flesch_kincaid_grade(body_text_sample)
+            if readability_res.get("is_difficult"):
+                hybrid_findings.append({
+                    "rule_id": "high-reading-level",
+                    "impact": "minor",
+                    "description": f"Content requires approximately grade {readability_res['grade_level']} reading level (WCAG 3.1.5 recommends plain language).",
+                    "selector": "body",
+                    "html_snippet": "<body>...</body>",
+                    "failure_summary": f"Text readability ease score is {readability_res['reading_ease']}/100. Consider using clear headings, active voice, and simpler vocabulary.",
+                    "wcag_tags": ["wcag2aaa", "wcag315"],
+                    "detection_method": "cognitive"
+                })
 
             context.close()
             browser.close()
@@ -113,10 +134,13 @@ def run_scan_job(scan_id: str, submitted_url: str, viewport_width: int, viewport
                         id, scan_id, final_url, title, viewport_width, viewport_height, browser_version, engine_version, created_at
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, (
-                    page_id, scan_id, final_url, title, viewport_width, viewport_height, browser_version, engine_version, now_str
+                    page_id, scan_id, final_url, title, viewport_width, viewport_height, browser_version, f"{engine_version} + Hybrid", now_str
                 ))
 
-                for violation in violations:
+                recorded_fingerprints = set()
+
+                # 1. Process deterministic axe-core violations
+                for violation in axe_violations:
                     rule_id = violation.get("id", "unknown-rule")
                     impact = (violation.get("impact") or "moderate").lower()
                     description = violation.get("description", "")
@@ -124,17 +148,16 @@ def run_scan_job(scan_id: str, submitted_url: str, viewport_width: int, viewport
                     tags = violation.get("tags", [])
                     tags_json = json.dumps(tags)
 
-                    # Inspect nodes
                     nodes = violation.get("nodes", [])
                     for node in nodes:
                         target = node.get("target", [])
                         selector = " > ".join(target) if isinstance(target, list) else str(target)
-                        html_snippet = node.get("html", "")[:2000] # Bounded size
+                        html_snippet = node.get("html", "")[:2000]
                         failure_summary = node.get("failureSummary", "")[:1000]
                         
-                        # Determine if manual review is flagged
                         manual_review = 1 if ("manual" in tags or "review" in failure_summary.lower()) else 0
                         fp = compute_issue_fingerprint(rule_id, selector, impact)
+                        recorded_fingerprints.add(fp)
 
                         issue_id = str(uuid.uuid4())
                         conn.execute("""
@@ -146,6 +169,38 @@ def run_scan_job(scan_id: str, submitted_url: str, viewport_width: int, viewport
                             issue_id, page_id, scan_id, rule_id, impact, description, help_url, tags_json,
                             selector, html_snippet, failure_summary, manual_review, fp, now_str
                         ))
+
+                # 2. Process Hybrid semantic / simulation findings (De-duplicate against axe findings)
+                for hf in hybrid_findings:
+                    rule_id = hf.get("rule_id", "hybrid-check")
+                    impact = hf.get("impact", "moderate").lower()
+                    selector = hf.get("selector", "document")
+                    fp = compute_issue_fingerprint(rule_id, selector, impact)
+
+                    # Deduplication check
+                    if fp in recorded_fingerprints:
+                        continue
+                    recorded_fingerprints.add(fp)
+
+                    issue_id = str(uuid.uuid4())
+                    tags = hf.get("wcag_tags", ["wcag2aa"])
+                    conn.execute("""
+                        INSERT INTO accessibility_issues (
+                            id, page_id, scan_id, rule_id, impact, description, help_url, wcag_tags_json,
+                            selector, html_snippet, failure_summary, manual_review, fingerprint, created_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, (
+                        issue_id, page_id, scan_id, rule_id, impact,
+                        hf.get("description", ""),
+                        f"https://www.w3.org/WAI/WCAG22/quickref/",
+                        json.dumps(tags),
+                        selector,
+                        hf.get("html_snippet", "")[:2000],
+                        hf.get("failure_summary", "")[:1000],
+                        0,
+                        fp,
+                        now_str
+                    ))
 
                 conn.execute(
                     "UPDATE scans SET status = 'completed', finished_at = ? WHERE id = ?",

@@ -122,9 +122,24 @@ export const IssueList = ({
                           Needs Manual Review
                         </span>
                       )}
+                      {issue.taxonomy?.principle && (
+                        <span className="text-[11px] font-semibold text-emerald-300 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800">
+                          {issue.taxonomy.principle} (SC {issue.taxonomy.wcag_sc})
+                        </span>
+                      )}
                     </div>
 
                     <p className="text-sm font-medium text-slate-200 mb-1">{issue.description}</p>
+
+                    {issue.taxonomy?.user_groups && (
+                      <div className="flex flex-wrap gap-1 mb-1.5">
+                        {issue.taxonomy.user_groups.slice(0, 3).map((ug: string) => (
+                          <span key={ug} className="text-[10px] text-sky-300/90 bg-slate-800/80 px-1.5 py-0.2 rounded">
+                            👤 {ug}
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
                     <div className="flex items-center gap-2 text-xs font-mono text-slate-400 truncate">
                       <span className="text-slate-500 font-sans">Selector:</span>

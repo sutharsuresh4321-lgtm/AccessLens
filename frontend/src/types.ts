@@ -1,3 +1,14 @@
+export interface TaxonomyInfo {
+  wcag_sc: string;
+  sc_name: string;
+  level: string;
+  principle: 'Perceivable' | 'Operable' | 'Understandable' | 'Robust';
+  repair_type: string;
+  user_groups: string[];
+  why_it_matters: string;
+  real_life_scenario: string;
+}
+
 export interface ScanSummary {
   total_issues: number;
   critical: number;
@@ -5,6 +16,10 @@ export interface ScanSummary {
   moderate: number;
   minor: number;
   manual_review_items: number;
+  overall_score?: number;
+  principle_scores?: Record<string, number>;
+  user_group_scores?: Record<string, number>;
+  user_group_counts?: Record<string, number>;
 }
 
 export interface ScannedPageInfo {
@@ -48,6 +63,7 @@ export interface AccessibilityIssue {
   manual_review: boolean;
   fingerprint: string;
   created_at: string;
+  taxonomy?: TaxonomyInfo;
 }
 
 export interface RemediationSuggestion {

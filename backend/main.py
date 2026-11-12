@@ -17,6 +17,7 @@ from backend.security.ssrf import validate_url_security
 from backend.scanner import run_scan_job
 from backend.ai_engine import generate_ai_remediation
 from backend.reports import build_pdf_report
+from backend.taxonomy import calculate_pour_scores, get_taxonomy_entry
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -105,8 +106,8 @@ def get_scan_status(scan_id: str):
         page_info = dict(page_row) if page_row else None
 
         # Count issues for summary
-        ci = conn.execute("SELECT impact, manual_review FROM accessibility_issues WHERE scan_id = ?", (scan_id,))
-        issues_rows = ci.fetchall()
+        ci = conn.execute("SELECT rule_id, impact, manual_review FROM accessibility_issues WHERE scan_id = ?", (scan_id,))
+        issues_rows = [dict(r) for r in ci.fetchall()]
 
     crit = sum(1 for r in issues_rows if r["impact"] == "critical")
     ser = sum(1 for r in issues_rows if r["impact"] == "serious")
@@ -114,13 +115,19 @@ def get_scan_status(scan_id: str):
     minr = sum(1 for r in issues_rows if r["impact"] == "minor")
     man = sum(1 for r in issues_rows if r["manual_review"] == 1)
 
+    pour_metrics = calculate_pour_scores(issues_rows)
+
     summary = ScanSummary(
         total_issues=len(issues_rows),
         critical=crit,
         serious=ser,
         moderate=mod,
         minor=minr,
-        manual_review_items=man
+        manual_review_items=man,
+        overall_score=pour_metrics["overall_score"],
+        principle_scores=pour_metrics["principle_scores"],
+        user_group_scores=pour_metrics["user_group_scores"],
+        user_group_counts=pour_metrics["user_group_counts"]
     ) if scan_row["status"] == "completed" else None
 
     limitations = [
@@ -173,6 +180,9 @@ def get_scan_issues(
         d = dict(r)
         d["wcag_tags"] = json.loads(d["wcag_tags_json"])
         d["manual_review"] = bool(d["manual_review"])
+        # Enrich with POUR taxonomy, real-life scenario, and user groups
+        tax = get_taxonomy_entry(d["rule_id"])
+        d["taxonomy"] = tax
         items.append(d)
 
     return {"items": items, "total": len(items)}

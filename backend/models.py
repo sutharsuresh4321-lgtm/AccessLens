@@ -49,6 +49,10 @@ class ScanSummary(BaseModel):
     moderate: int
     minor: int
     manual_review_items: int
+    overall_score: int = 100
+    principle_scores: Dict[str, int] = Field(default_factory=dict)
+    user_group_scores: Dict[str, int] = Field(default_factory=dict)
+    user_group_counts: Dict[str, int] = Field(default_factory=dict)
 
 class ScanDetailResponse(BaseModel):
     id: str

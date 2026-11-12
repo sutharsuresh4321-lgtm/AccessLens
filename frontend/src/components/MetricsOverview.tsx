@@ -55,55 +55,95 @@ export const MetricsOverview = ({ scan }: MetricsOverviewProps) => {
 
       {/* Metrics Cards */}
       {summary && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl">
-            <div className="text-xs text-slate-400 flex items-center justify-between">
-              <span>Total Issues</span>
-              <Layers className="w-4 h-4 text-slate-500" />
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+            <div className="bg-slate-900 border border-sky-800/80 p-3.5 rounded-xl col-span-2 sm:col-span-2">
+              <div className="text-xs text-sky-400 font-semibold flex items-center justify-between">
+                <span>Accessibility Score</span>
+                <span className="text-[10px] bg-sky-950 px-2 py-0.5 rounded border border-sky-800">0-100</span>
+              </div>
+              <div className="text-3xl font-extrabold text-white mt-1">
+                {summary.overall_score ?? 100}
+                <span className="text-xs text-slate-400 font-normal"> / 100</span>
+              </div>
             </div>
-            <div className="text-2xl font-bold text-white mt-1">{summary.total_issues}</div>
+
+            <div className="bg-slate-900 border border-slate-800 p-3.5 rounded-xl">
+              <div className="text-xs text-slate-400 flex items-center justify-between">
+                <span>Total Issues</span>
+                <Layers className="w-3.5 h-3.5 text-slate-500" />
+              </div>
+              <div className="text-xl font-bold text-white mt-1">{summary.total_issues}</div>
+            </div>
+
+            <div className="bg-slate-900 border border-red-950/80 p-3.5 rounded-xl">
+              <div className="text-xs text-red-400 flex items-center justify-between">
+                <span>Critical</span>
+                <ShieldAlert className="w-3.5 h-3.5 text-red-400" />
+              </div>
+              <div className="text-xl font-bold text-red-400 mt-1">{summary.critical}</div>
+            </div>
+
+            <div className="bg-slate-900 border border-orange-950/80 p-3.5 rounded-xl">
+              <div className="text-xs text-orange-400 flex items-center justify-between">
+                <span>Serious</span>
+                <AlertTriangle className="w-3.5 h-3.5 text-orange-400" />
+              </div>
+              <div className="text-xl font-bold text-orange-400 mt-1">{summary.serious}</div>
+            </div>
+
+            <div className="bg-slate-900 border border-amber-950/80 p-3.5 rounded-xl">
+              <div className="text-xs text-amber-400 flex items-center justify-between">
+                <span>Moderate</span>
+                <Info className="w-3.5 h-3.5 text-amber-400" />
+              </div>
+              <div className="text-xl font-bold text-amber-400 mt-1">{summary.moderate}</div>
+            </div>
+
+            <div className="bg-slate-900 border border-blue-950/80 p-3.5 rounded-xl">
+              <div className="text-xs text-blue-400 flex items-center justify-between">
+                <span>Minor</span>
+                <HelpCircle className="w-3.5 h-3.5 text-blue-400" />
+              </div>
+              <div className="text-xl font-bold text-blue-400 mt-1">{summary.minor}</div>
+            </div>
+
+            <div className="bg-slate-900 border border-purple-950/80 p-3.5 rounded-xl">
+              <div className="text-xs text-purple-400 flex items-center justify-between">
+                <span>Manual Flags</span>
+                <Clock className="w-3.5 h-3.5 text-purple-400" />
+              </div>
+              <div className="text-xl font-bold text-purple-300 mt-1">{summary.manual_review_items}</div>
+            </div>
           </div>
 
-          <div className="bg-slate-900 border border-red-950/80 p-4 rounded-xl">
-            <div className="text-xs text-red-400 flex items-center justify-between">
-              <span>Critical</span>
-              <ShieldAlert className="w-4 h-4 text-red-400" />
+          {/* POUR Principles Breakdown */}
+          {summary.principle_scores && (
+            <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+              <div className="text-xs font-semibold text-slate-300 uppercase tracking-wider mb-3">
+                POUR Principle Conformance Sub-Scores
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {Object.entries(summary.principle_scores).map(([principle, score]) => (
+                  <div key={principle} className="bg-slate-950 p-2.5 rounded-lg border border-slate-800/80">
+                    <div className="flex items-center justify-between text-xs text-slate-400">
+                      <span>{principle}</span>
+                      <span className={`font-semibold ${score >= 80 ? 'text-emerald-400' : score >= 50 ? 'text-amber-400' : 'text-red-400'}`}>
+                        {score}%
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-800 h-1.5 rounded-full mt-2 overflow-hidden">
+                      <div
+                        className={`h-full ${score >= 80 ? 'bg-emerald-500' : score >= 50 ? 'bg-amber-500' : 'bg-red-500'}`}
+                        style={{ width: `${score}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className="text-2xl font-bold text-red-400 mt-1">{summary.critical}</div>
-          </div>
-
-          <div className="bg-slate-900 border border-orange-950/80 p-4 rounded-xl">
-            <div className="text-xs text-orange-400 flex items-center justify-between">
-              <span>Serious</span>
-              <AlertTriangle className="w-4 h-4 text-orange-400" />
-            </div>
-            <div className="text-2xl font-bold text-orange-400 mt-1">{summary.serious}</div>
-          </div>
-
-          <div className="bg-slate-900 border border-amber-950/80 p-4 rounded-xl">
-            <div className="text-xs text-amber-400 flex items-center justify-between">
-              <span>Moderate</span>
-              <Info className="w-4 h-4 text-amber-400" />
-            </div>
-            <div className="text-2xl font-bold text-amber-400 mt-1">{summary.moderate}</div>
-          </div>
-
-          <div className="bg-slate-900 border border-blue-950/80 p-4 rounded-xl">
-            <div className="text-xs text-blue-400 flex items-center justify-between">
-              <span>Minor</span>
-              <HelpCircle className="w-4 h-4 text-blue-400" />
-            </div>
-            <div className="text-2xl font-bold text-blue-400 mt-1">{summary.minor}</div>
-          </div>
-
-          <div className="bg-slate-900 border border-purple-950/80 p-4 rounded-xl">
-            <div className="text-xs text-purple-400 flex items-center justify-between">
-              <span>Manual Flags</span>
-              <Clock className="w-4 h-4 text-purple-400" />
-            </div>
-            <div className="text-2xl font-bold text-purple-300 mt-1">{summary.manual_review_items}</div>
-          </div>
-        </div>
+          )}
+        </>
       )}
 
       {/* Limitations Banner */}
