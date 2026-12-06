@@ -453,3 +453,32 @@ def export_report(scan_id: str, req: ReportExportRequest):
         )
 
     return make_error_envelope("UNSUPPORTED_FORMAT", "Allowed formats: json, pdf", 422)
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
+
+FRONTEND_DIST = (
+    Path(__file__).resolve().parent.parent
+    / "frontend"
+    / "dist"
+)
+
+if FRONTEND_DIST.exists():
+
+    assets_dir = FRONTEND_DIST / "assets"
+
+    if assets_dir.exists():
+        app.mount(
+            "/assets",
+            StaticFiles(directory=assets_dir),
+            name="assets"
+        )
+
+    @app.get("/{full_path:path}")
+    async def serve_react_app(full_path: str):
+        requested = FRONTEND_DIST / full_path
+
+        if full_path and requested.is_file():
+            return FileResponse(requested)
+
+        return FileResponse(FRONTEND_DIST / "index.html")
