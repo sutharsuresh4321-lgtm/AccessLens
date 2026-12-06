@@ -1,10 +1,14 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Header } from './components/Header';
 import { MetricsOverview } from './components/MetricsOverview';
 import { IssueList } from './components/IssueList';
 import { RemediationPanel } from './components/RemediationPanel';
 import { ComparisonModal } from './components/ComparisonModal';
 import { HistoryDrawer } from './components/HistoryDrawer';
+import { AskAccessLens } from './components/AskAccessLens';
+import { LighthouseReportView } from './components/LighthouseReportView';
+import { VisualLabView } from './components/VisualLabView';
+import { CodeAuditModal } from './components/CodeAuditModal';
 import type {
   ScanDetail,
   AccessibilityIssue,
@@ -12,7 +16,7 @@ import type {
   RescanComparison,
   ScanHistoryItem
 } from './types';
-import { Loader2, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Loader2, ShieldCheck, AlertCircle, ListChecks, Gauge, Eye } from 'lucide-react';
 
 export function App() {
   const [currentScanId, setCurrentScanId] = useState<string | null>(null);
@@ -30,9 +34,15 @@ export function App() {
 
   const [comparison, setComparison] = useState<RescanComparison | null>(null);
   const [isComparisonOpen, setIsComparisonOpen] = useState(false);
+  const [isChatOpen, setIsChatOpen] = useState(false);
+  const [isCodeLabOpen, setIsCodeLabOpen] = useState(false);
+  const [activeView, setActiveView] = useState<'findings' | 'visual' | 'lighthouse'>('findings');
+  const [focusedLhCategory, setFocusedLhCategory] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
-  // Load audit history
+  const remediationRef = useRef<HTMLDivElement | null>(null);
+
+  // Load audit history and auto-load shared ?scan=<id> link if present
   const loadHistory = async () => {
     try {
       const resp = await fetch('/api/v1/scans?limit=30');
@@ -47,13 +57,18 @@ export function App() {
 
   useEffect(() => {
     loadHistory();
+    const params = new URLSearchParams(window.location.search);
+    const sharedScanId = params.get('scan');
+    if (sharedScanId) {
+      setCurrentScanId(sharedScanId);
+    }
   }, []);
 
   // Poll scan status while running
   useEffect(() => {
     if (!currentScanId) return;
 
-    let intervalId: any;
+    let intervalId: ReturnType<typeof setInterval>;
 
     const pollStatus = async () => {
       try {
@@ -157,9 +172,10 @@ export function App() {
 
       const data = await resp.json();
       setCurrentScanId(data.id);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setIsScanning(false);
-      setErrorBanner(`Network error: ${err.message}`);
+      const message = err instanceof Error ? err.message : String(err);
+      setErrorBanner(`Network error: ${message}`);
     }
   };
 
@@ -182,9 +198,10 @@ export function App() {
 
       const data = await resp.json();
       setCurrentScanId(data.id);
-    } catch (err: any) {
+    } catch (err: unknown) {
       setIsScanning(false);
-      setErrorBanner(`Rescan failed: ${err.message}`);
+      const message = err instanceof Error ? err.message : String(err);
+      setErrorBanner(`Rescan failed: ${message}`);
     }
   };
 
@@ -214,8 +231,9 @@ export function App() {
 
       const data: RemediationSuggestion = await resp.json();
       setRemediationSuggestion(data);
-    } catch (err: any) {
-      setRemediationError(`AI request error: ${err.message}`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      setRemediationError(`AI request error: ${message}`);
     } finally {
       setIsLoadingRemediation(false);
     }
@@ -224,7 +242,7 @@ export function App() {
   const handleExport = (format: 'json' | 'pdf') => {
     if (!currentScanId) return;
     const exportUrl = `/api/v1/scans/${currentScanId}/reports`;
-    
+
     fetch(exportUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -249,7 +267,14 @@ export function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
+    <div className="min-h-screen bg-[#F8F9FA] text-[#202124] flex flex-col font-sans overflow-x-clip">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-1.5 focus:bg-[#FFFFFF] focus:text-[#1A73E8] focus:border focus:border-[#1A73E8] focus:rounded-[6px] focus:text-xs focus:font-medium"
+      >
+        Skip to main content
+      </a>
+
       <Header
         onStartScan={handleStartScan}
         isScanning={isScanning}
@@ -259,19 +284,22 @@ export function App() {
         onToggleHistory={() => setIsHistoryOpen(true)}
         comparison={comparison}
         onShowComparison={() => setIsComparisonOpen(true)}
+        onOpenChat={() => setIsChatOpen(true)}
+        onOpenCodeLab={() => setIsCodeLabOpen(true)}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+      <main id="main-content" className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 space-y-5">
         {/* Error notification banner */}
         {errorBanner && (
-          <div className="p-4 bg-red-950/60 border border-red-800 rounded-xl flex items-center justify-between text-sm text-red-200">
+          <div className="p-4 bg-[#FCE8E6] border border-[#FAD2CF] rounded-[8px] flex items-center justify-between gap-3 text-sm text-[#A50E0E]">
             <div className="flex items-center gap-2.5">
-              <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
+              <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorBanner}</span>
             </div>
             <button
+              type="button"
               onClick={() => setErrorBanner(null)}
-              className="text-xs bg-red-900/60 hover:bg-red-800 px-2 py-1 rounded"
+              className="text-xs font-medium bg-[#FFFFFF] hover:bg-[#F8F9FA] text-[#A50E0E] border border-[#FAD2CF] px-3 py-1 rounded-full cursor-pointer"
             >
               Dismiss
             </button>
@@ -280,63 +308,212 @@ export function App() {
 
         {/* Scan Status / Loading screen */}
         {isScanning && (
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-12 text-center shadow-xl">
-            <Loader2 className="w-12 h-12 text-sky-400 animate-spin mx-auto mb-4" />
-            <h2 className="text-xl font-bold text-white">Auditing Website in Isolated Browser</h2>
-            <p className="text-sm text-slate-400 max-w-md mx-auto mt-2">
-              AccessLens is launching Chromium with Playwright, rendering the full DOM, and executing axe-core rules across WCAG 2.1/2.2 AA standards...
+          <div className="bg-[#FFFFFF] border border-[#DADCE0] rounded-[8px] p-12 text-center">
+            <Loader2 className="w-8 h-8 text-[#1A73E8] animate-spin mx-auto mb-3" />
+            <h2 className="text-lg font-semibold text-[#202124]">
+              Auditing Page Performance &amp; Accessibility
+            </h2>
+            <p className="text-sm text-[#5F6368] max-w-md mx-auto mt-1.5 leading-relaxed">
+              AccessLens is rendering the DOM with Playwright and evaluating WCAG 2.1/2.2 AA rules, semantic checks, and Lighthouse telemetry.
             </p>
           </div>
         )}
 
         {/* Scan Details & Dashboard */}
         {!isScanning && scanDetail && (
-          <div className="space-y-6">
-            <MetricsOverview scan={scanDetail} />
+          <div className="space-y-5">
+            <MetricsOverview
+              scan={scanDetail}
+              onSelectCategory={(catKey) => {
+                setFocusedLhCategory(catKey);
+                setActiveView('lighthouse');
+                setTimeout(() => {
+                  const el = document.getElementById(`lh-section-${catKey}`);
+                  el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 60);
+              }}
+            />
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-7">
-                <IssueList
-                  issues={issues}
-                  selectedIssueId={selectedIssue?.id || null}
-                  onSelectIssue={handleSelectIssue}
-                  activeFilter={activeFilter}
-                  onFilterChange={setActiveFilter}
-                />
+            {/* PageSpeed-Style Underline Tab Switcher: Findings & AI Remediation vs Lighthouse Report */}
+            {scanDetail.lighthouse && (
+              <div className="border-b border-[#DADCE0] bg-[#FFFFFF] rounded-t-[8px] px-4">
+                <div
+                  className="flex items-center justify-center gap-6"
+                  role="tablist"
+                  aria-label="Audit report view mode"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeView === 'findings'}
+                    onClick={() => setActiveView('findings')}
+                    className={`inline-flex items-center gap-2 py-3 text-xs border-b-2 transition-colors cursor-pointer ${
+                      activeView === 'findings'
+                        ? 'border-[#1A73E8] text-[#1A73E8] font-semibold'
+                        : 'border-transparent text-[#5F6368] hover:text-[#202124] font-medium'
+                    }`}
+                  >
+                    <ListChecks className="w-4 h-4" />
+                    Findings &amp; AI Remediation
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeView === 'visual'}
+                    onClick={() => setActiveView('visual')}
+                    className={`inline-flex items-center gap-2 py-3 text-xs border-b-2 transition-colors cursor-pointer ${
+                      activeView === 'visual'
+                        ? 'border-[#1A73E8] text-[#1A73E8] font-semibold'
+                        : 'border-transparent text-[#5F6368] hover:text-[#202124] font-medium'
+                    }`}
+                  >
+                    <Eye className="w-4 h-4" />
+                    Visual Lab &amp; Simulator
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeView === 'lighthouse'}
+                    onClick={() => {
+                      setFocusedLhCategory('all');
+                      setActiveView('lighthouse');
+                    }}
+                    className={`inline-flex items-center gap-2 py-3 text-xs border-b-2 transition-colors cursor-pointer ${
+                      activeView === 'lighthouse'
+                        ? 'border-[#1A73E8] text-[#1A73E8] font-semibold'
+                        : 'border-transparent text-[#5F6368] hover:text-[#202124] font-medium'
+                    }`}
+                  >
+                    <Gauge className="w-4 h-4" />
+                    Lighthouse Report
+                    <span className="font-mono text-[11px] bg-[#E8F0FE] text-[#1967D2] border border-[#D2E3FC] px-1.5 py-0.2 rounded-full">
+                      {scanDetail.lighthouse.weighted_accessibility_score}
+                    </span>
+                  </button>
+                </div>
               </div>
+            )}
 
-              <div className="lg:col-span-5 sticky top-24">
-                <RemediationPanel
-                  issue={selectedIssue}
-                  suggestion={remediationSuggestion}
-                  isLoading={isLoadingRemediation}
-                  onRequestRemediation={handleRequestRemediation}
-                  error={remediationError}
-                />
+            {activeView === 'visual' && scanDetail.lighthouse ? (
+              <VisualLabView
+                screenshots={scanDetail.lighthouse.screenshots || []}
+                visualInspection={scanDetail.lighthouse.visual_inspection}
+                onInspectPin={(ruleId, selector) => {
+                  const match = issues.find((i) => i.rule_id === ruleId && i.selector === selector) || issues.find((i) => i.rule_id === ruleId);
+                  if (match) {
+                    handleSelectIssue(match);
+                  }
+                  setActiveView('findings');
+                }}
+              />
+            ) : activeView === 'lighthouse' && scanDetail.lighthouse ? (
+              <LighthouseReportView
+                key={focusedLhCategory || 'all'}
+                report={scanDetail.lighthouse}
+                focusedCategory={focusedLhCategory}
+                onInspectRule={(ruleId) => {
+                  const match = issues.find((i) => i.rule_id === ruleId);
+                  if (match) {
+                    handleSelectIssue(match);
+                  }
+                  setActiveView('findings');
+                }}
+              />
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                <div className="lg:col-span-7 min-w-0">
+                  <IssueList
+                    issues={issues}
+                    selectedIssueId={selectedIssue?.id || null}
+                    onSelectIssue={handleSelectIssue}
+                    activeFilter={activeFilter}
+                    onFilterChange={setActiveFilter}
+                    onRequestRemediation={handleRequestRemediation}
+                    onJumpToRemediation={() =>
+                      remediationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                    }
+                  />
+                </div>
+
+                <div ref={remediationRef} className="lg:col-span-5 lg:sticky lg:top-28 min-w-0">
+                  <RemediationPanel
+                    issue={selectedIssue}
+                    suggestion={remediationSuggestion}
+                    isLoading={isLoadingRemediation}
+                    onRequestRemediation={handleRequestRemediation}
+                    error={remediationError}
+                  />
+                </div>
               </div>
-            </div>
+            )}
           </div>
         )}
 
         {/* Empty State / Welcome Screen */}
         {!isScanning && !scanDetail && (
-          <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-12 text-center max-w-2xl mx-auto my-8">
-            <ShieldCheck className="w-16 h-16 text-sky-400 mx-auto mb-4 opacity-80" />
-            <h2 className="text-2xl font-bold text-white">Welcome to AccessLens</h2>
-            <p className="text-sm text-slate-300 mt-2 leading-relaxed">
-              Enter any public HTTP or HTTPS web address above to initiate an automated accessibility audit. 
-              AccessLens renders the DOM via an isolated browser, applies standard axe-core rules, categorizes 
-              impact, links relevant WCAG criteria, and generates reviewable AI remediation suggestions.
+          <div className="bg-[#FFFFFF] border border-[#DADCE0] rounded-[8px] p-10 text-center max-w-2xl mx-auto my-8">
+            <div className="w-12 h-12 rounded-full bg-[#E8F0FE] border border-[#D2E3FC] flex items-center justify-center mx-auto mb-4">
+              <ShieldCheck className="w-6 h-6 text-[#1A73E8]" />
+            </div>
+            <h2 className="text-xl font-semibold text-[#202124]">
+              Diagnose Web Accessibility &amp; Lighthouse Quality
+            </h2>
+            <p className="text-sm text-[#5F6368] mt-2 leading-relaxed">
+              Enter any public HTTP or HTTPS web address above to run an automated accessibility and Lighthouse audit.
+              AccessLens renders the DOM in an isolated browser, scores POUR conformance, and prepares advisory AI fixes.
             </p>
-            <div className="mt-6 flex flex-wrap justify-center gap-3 text-xs text-slate-400">
-              <span className="bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">✓ SSRF-Protected</span>
-              <span className="bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">✓ WCAG 2.1 / 2.2 AA Rules</span>
-              <span className="bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">✓ Advisory AI Explanations</span>
-              <span className="bg-slate-800 px-3 py-1.5 rounded-lg border border-slate-700">✓ Rescan Diff Analysis</span>
+            <div className="mt-6 flex flex-wrap justify-center gap-2 text-xs font-medium text-[#3C4043]">
+              <span className="bg-[#F1F3F4] px-3 py-1.5 rounded-full border border-[#DADCE0]">
+                SSRF-Protected
+              </span>
+              <span className="bg-[#F1F3F4] px-3 py-1.5 rounded-full border border-[#DADCE0]">
+                WCAG 2.1 / 2.2 AA
+              </span>
+              <span className="bg-[#F1F3F4] px-3 py-1.5 rounded-full border border-[#DADCE0]">
+                Lighthouse Telemetry
+              </span>
+              <span className="bg-[#F1F3F4] px-3 py-1.5 rounded-full border border-[#DADCE0]">
+                Advisory AI Fixes
+              </span>
             </div>
           </div>
         )}
       </main>
+
+      <footer className="border-t border-[#DADCE0] bg-[#FFFFFF] py-5 px-4">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#5F6368]">
+          <span>
+            AccessLens is an AI-assisted first-level accessibility auditor and does not replace manual assistive technology testing.
+          </span>
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="font-semibold text-[#3C4043]">More on PageSpeed Insights:</span>
+            <a
+              href="https://developer.chrome.com/docs/lighthouse"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#1A73E8] hover:underline"
+            >
+              Lighthouse Docs
+            </a>
+            <a
+              href="https://developer.chrome.com/docs/lighthouse/accessibility/scoring"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#1A73E8] hover:underline"
+            >
+              Accessibility Scoring
+            </a>
+            <a
+              href="https://www.w3.org/WAI/WCAG22/quickref/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#1A73E8] hover:underline"
+            >
+              WCAG 2.2 Quickref
+            </a>
+          </div>
+        </div>
+      </footer>
 
       {/* History Drawer */}
       <HistoryDrawer
@@ -354,6 +531,18 @@ export function App() {
           onClose={() => setIsComparisonOpen(false)}
         />
       )}
+
+      {/* Ask AccessLens RAG Modal */}
+      <AskAccessLens
+        isOpen={isChatOpen}
+        onClose={() => setIsChatOpen(false)}
+      />
+
+      {/* Shift-Left Code & Prompt Accessibility Lab Modal */}
+      <CodeAuditModal
+        isOpen={isCodeLabOpen}
+        onClose={() => setIsCodeLabOpen(false)}
+      />
     </div>
   );
 }

@@ -55,3 +55,9 @@ playwright/.cache/
 *.swo
 .DS_Store
 Thumbs.db
+.env
+accesslens.db
+__pycache__/
+.pytest_cache/
+node_modules/
+frontend/dist/

@@ -101,4 +101,13 @@ def init_db():
         );
         """)
 
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS lighthouse_reports (
+            scan_id TEXT PRIMARY KEY,
+            report_json TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (scan_id) REFERENCES scans (id) ON DELETE CASCADE
+        );
+        """)
+
         conn.commit()

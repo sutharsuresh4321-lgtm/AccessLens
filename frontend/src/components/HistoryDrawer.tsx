@@ -19,28 +19,35 @@ export const HistoryDrawer = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="history-title">
-      <div className="w-full max-w-md bg-slate-900 border-l border-slate-800 h-full flex flex-col shadow-2xl">
-        <div className="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-[#202124]/40"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="history-title"
+    >
+      <div className="w-full max-w-md bg-[#FFFFFF] border-l border-[#DADCE0] h-full flex flex-col">
+        <div className="p-4 border-b border-[#DADCE0] flex items-center justify-between bg-[#FFFFFF]">
           <div className="flex items-center gap-2">
-            <History className="w-5 h-5 text-sky-400" />
-            <h2 id="history-title" className="text-base font-semibold text-white">Audit History</h2>
+            <History className="w-4 h-4 text-[#1A73E8]" />
+            <h2 id="history-title" className="text-base font-semibold text-[#202124]">
+              Audit History
+            </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close history drawer"
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+            className="p-1.5 rounded-full bg-[#FFFFFF] border border-[#DADCE0] text-[#5F6368] hover:bg-[#F8F9FA] hover:text-[#202124] cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-4 overflow-y-auto flex-1 divide-y divide-slate-800">
+        <div className="overflow-y-auto flex-1 divide-y divide-[#E8EAED]">
           {items.length === 0 ? (
-            <div className="p-8 text-center text-slate-500">
-              <Clock className="w-8 h-8 mx-auto mb-2 opacity-50" />
-              <p>No prior audit scans found.</p>
+            <div className="p-8 text-center text-[#5F6368]">
+              <Clock className="w-8 h-8 mx-auto mb-2 text-[#5F6368]" />
+              <p className="text-sm font-medium text-[#202124]">No prior audit scans found.</p>
             </div>
           ) : (
             items.map((item) => {
@@ -53,31 +60,33 @@ export const HistoryDrawer = ({
                     onSelectScan(item.id);
                     onClose();
                   }}
-                  className={`w-full text-left p-3.5 transition-colors flex items-center justify-between gap-3 cursor-pointer ${
-                    isSelected ? 'bg-sky-950/40 border-l-2 border-sky-400' : 'hover:bg-slate-800/40'
+                  className={`w-full text-left p-4 transition-colors flex items-center justify-between gap-3 cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#E8F0FE]/50 border-l-[3px] border-l-[#1A73E8]'
+                      : 'bg-[#FFFFFF] hover:bg-[#F8F9FA] border-l-[3px] border-l-transparent'
                   }`}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       {item.status === 'completed' ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#018642] shrink-0" />
                       ) : (
-                        <AlertCircle className="w-3.5 h-3.5 text-amber-400" />
+                        <AlertCircle className="w-3.5 h-3.5 text-[#C5221F] shrink-0" />
                       )}
-                      <span className="text-xs font-semibold text-white truncate max-w-[220px]">
+                      <span className="text-xs font-mono font-medium text-[#202124] truncate max-w-[260px]">
                         {item.submitted_url}
                       </span>
                     </div>
-                    <div className="text-[11px] text-slate-400 font-mono">
+                    <div className="text-[11px] text-[#5F6368] font-mono">
                       {new Date(item.created_at).toLocaleString()}
                     </div>
                     {item.baseline_scan_id && (
-                      <span className="text-[10px] text-indigo-400 font-medium mt-1 inline-block">
+                      <span className="text-[11px] text-[#1967D2] bg-[#E8F0FE] border border-[#D2E3FC] px-1.5 py-0.5 rounded-[4px] font-medium mt-1.5 inline-block">
                         Rescan from prior audit
                       </span>
                     )}
                   </div>
-                  <ChevronRight className="w-4 h-4 text-slate-500" />
+                  <ChevronRight className="w-4 h-4 text-[#5F6368] shrink-0" />
                 </button>
               );
             })

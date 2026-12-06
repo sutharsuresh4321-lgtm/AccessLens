@@ -18,6 +18,15 @@ from backend.scanner import run_scan_job
 from backend.ai_engine import generate_ai_remediation
 from backend.reports import build_pdf_report
 from backend.taxonomy import calculate_pour_scores, get_taxonomy_entry
+from backend.dual_agents import generate_dual_agent_remediation, answer_ask_accesslens_chat
+from backend.lighthouse_audit import build_fallback_lighthouse_from_issues
+from backend.contrast_utils import analyze_contrast_from_failure_summary
+from backend.snippet_auditor import audit_code_snippet, enhance_accessibility_prompt
+from backend.models import (
+    ChatRequest, ChatResponse,
+    SnippetAuditRequest, SnippetAuditResponse,
+    PromptEnhanceRequest, PromptEnhanceResponse
+)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -106,8 +115,15 @@ def get_scan_status(scan_id: str):
         page_info = dict(page_row) if page_row else None
 
         # Count issues for summary
-        ci = conn.execute("SELECT rule_id, impact, manual_review FROM accessibility_issues WHERE scan_id = ?", (scan_id,))
+        ci = conn.execute(
+            "SELECT rule_id, impact, description, help_url, selector, manual_review FROM accessibility_issues WHERE scan_id = ?",
+            (scan_id,),
+        )
         issues_rows = [dict(r) for r in ci.fetchall()]
+
+        # Fetch persisted Lighthouse multi-category report if present
+        clh = conn.execute("SELECT report_json FROM lighthouse_reports WHERE scan_id = ?", (scan_id,))
+        lh_row = clh.fetchone()
 
     crit = sum(1 for r in issues_rows if r["impact"] == "critical")
     ser = sum(1 for r in issues_rows if r["impact"] == "serious")
@@ -130,6 +146,17 @@ def get_scan_status(scan_id: str):
         user_group_counts=pour_metrics["user_group_counts"]
     ) if scan_row["status"] == "completed" else None
 
+    lighthouse_data = None
+    if scan_row["status"] == "completed":
+        if lh_row and lh_row["report_json"]:
+            try:
+                lighthouse_data = json.loads(lh_row["report_json"])
+            except Exception:
+                lighthouse_data = None
+        if lighthouse_data is None:
+            target_url = page_info["final_url"] if page_info else scan_row["submitted_url"]
+            lighthouse_data = build_fallback_lighthouse_from_issues(target_url, issues_rows)
+
     limitations = [
         "Automated accessibility scanning tests only a subset of WCAG 2.1/2.2 success criteria.",
         "Zero automated violations does not imply or certify full WCAG conformance.",
@@ -148,6 +175,7 @@ def get_scan_status(scan_id: str):
         "baseline_scan_id": scan_row["baseline_scan_id"],
         "page": page_info,
         "summary": summary.model_dump() if summary else None,
+        "lighthouse": lighthouse_data,
         "limitations": limitations
     }
 
@@ -183,6 +211,8 @@ def get_scan_issues(
         # Enrich with POUR taxonomy, real-life scenario, and user groups
         tax = get_taxonomy_entry(d["rule_id"])
         d["taxonomy"] = tax
+        if "contrast" in d["rule_id"]:
+            d["contrast_analysis"] = analyze_contrast_from_failure_summary(d.get("failure_summary") or "")
         items.append(d)
 
     return {"items": items, "total": len(items)}
@@ -222,7 +252,7 @@ async def request_issue_remediation(issue_id: str, req: RemediationRequest):
 
     try:
         tags = json.loads(issue["wcag_tags_json"])
-        ai_result = await generate_ai_remediation(
+        ai_result = await generate_dual_agent_remediation(
             rule_id=issue["rule_id"],
             description=issue["description"],
             selector=issue["selector"],
@@ -237,7 +267,7 @@ async def request_issue_remediation(issue_id: str, req: RemediationRequest):
 
     suggestion_id = str(uuid.uuid4())
     now_str = utc_now_iso()
-    pdata = ai_result["data"]
+    pdata = ai_result["solution"]
 
     with get_db_connection() as conn:
         conn.execute("""
@@ -267,10 +297,33 @@ async def request_issue_remediation(issue_id: str, req: RemediationRequest):
         code_language=pdata.get("code_language", "html"),
         before_snippet=pdata.get("before_snippet"),
         after_snippet=pdata.get("after_snippet"),
+        framework_variants=pdata.get("framework_variants", {}),
+        testing_steps=pdata.get("testing_steps"),
         caveats=pdata.get("caveats"),
         manual_review_needed=bool(pdata.get("manual_review_needed", True)),
+        verification_status=pdata.get("verification_status", "verified"),
+        verification_reason=pdata.get("verification_reason"),
         created_at=now_str
     )
+
+# ----------------- Ask AccessLens RAG Chat Endpoint -----------------
+
+@app.post(f"{settings.API_V1_PREFIX}/chat", response_model=ChatResponse)
+def ask_accesslens(req: ChatRequest):
+    result = answer_ask_accesslens_chat(req.question)
+    return ChatResponse(
+        answer=result["answer"],
+        citations=result["citations"],
+        found=result["found"]
+    )
+
+@app.post(f"{settings.API_V1_PREFIX}/audit/snippet", response_model=SnippetAuditResponse)
+def audit_snippet_endpoint(req: SnippetAuditRequest):
+    return audit_code_snippet(req.code, req.framework)
+
+@app.post(f"{settings.API_V1_PREFIX}/prompt/enhance", response_model=PromptEnhanceResponse)
+def enhance_prompt_endpoint(req: PromptEnhanceRequest):
+    return enhance_accessibility_prompt(req.prompt, req.target_stack)
 
 # ----------------- Rescan & Diff Endpoints -----------------
 

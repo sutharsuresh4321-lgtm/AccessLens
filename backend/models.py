@@ -66,6 +66,7 @@ class ScanDetailResponse(BaseModel):
     baseline_scan_id: Optional[str] = None
     page: Optional[ScannedPageInfo] = None
     summary: Optional[ScanSummary] = None
+    lighthouse: Optional[Dict[str, Any]] = None
     limitations: List[str] = []
 
 class RemediationRequest(BaseModel):
@@ -84,10 +85,22 @@ class RemediationResponse(BaseModel):
     code_language: Optional[str] = "html"
     before_snippet: Optional[str] = None
     after_snippet: Optional[str] = None
+    framework_variants: Dict[str, str] = Field(default_factory=dict)
+    testing_steps: Optional[str] = None
     caveats: Optional[str] = None
     manual_review_needed: bool = True
+    verification_status: str = "unverified"
+    verification_reason: Optional[str] = None
     advisory_warning: str = "AI-generated advisory; review before use. Never automatically applied or executed."
     created_at: str
+
+class ChatRequest(BaseModel):
+    question: str
+
+class ChatResponse(BaseModel):
+    answer: str
+    citations: List[str]
+    found: bool
 
 class RescanComparisonResponse(BaseModel):
     baseline_scan_id: str
@@ -102,3 +115,24 @@ class RescanComparisonResponse(BaseModel):
 
 class ReportExportRequest(BaseModel):
     format: str = Field(pattern="^(json|pdf)$")
+
+class SnippetAuditRequest(BaseModel):
+    code: str
+    framework: str = "html"
+
+class SnippetAuditResponse(BaseModel):
+    framework: str
+    issue_count: int
+    snippet_score: int
+    findings: List[Dict[str, str]]
+    summary: str
+
+class PromptEnhanceRequest(BaseModel):
+    prompt: str
+    target_stack: str = "React + Tailwind"
+
+class PromptEnhanceResponse(BaseModel):
+    original_prompt: str
+    target_stack: str
+    enhanced_prompt: str
+    checklist_injected: List[str]

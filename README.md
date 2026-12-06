@@ -1,4 +1,4 @@
-# AccessLens: AI-Powered Web Accessibility Auditor & Remediation Assistant
+clear# AccessLens: AI-Powered Web Accessibility Auditor & Remediation Assistant
 
 AccessLens is a web accessibility audit and remediation assistant designed for developers, students, and QA engineers. It automates detectable WCAG 2.1/2.2 barrier discovery using headless browser inspection and axe-core, pairs detected findings with structured, reviewable AI remediation advice, supports rescan diff analysis, and exports audit reports in JSON and PDF formats.
 
