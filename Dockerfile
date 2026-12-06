@@ -13,7 +13,7 @@ RUN npm run build
 
 
 # Backend
-FROM mcr.microsoft.com/playwright/python:v1.49.0-noble
+FROM mcr.microsoft.com/playwright/python:v1.65.3-noble
 
 WORKDIR /app
 
